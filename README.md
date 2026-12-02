@@ -1,5 +1,7 @@
 # NR learn AI — UX Screen Prototype
 
+👉 **[Open Live Interactive UX Screens](https://gandikotanikhilesh-pixel.github.io/nr-learn-ai-ux/)**
+
 A calm, positive-first AI speech coaching UX prototype with 4 focused screens:
 
 - **Today** — Unified Clarity Score, single gentle tip, and 7-day progress line (`74 → 87`).
