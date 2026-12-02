@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NR learn AI — Calm Speech Studio</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --atelier-bg: #F7F4EE;
+      --atelier-surface: #FFFDF9;
+      --atelier-sand: #EFE9DE;
+      --atelier-border: #E5DDD0;
+      --atelier-ink: #1D2622;
+      --atelier-muted: #5F6B65;
+      --atelier-sage: #1E4D40;
+      --atelier-sage-soft: #E3EFEA;
+      --atelier-terra: #C95F3A;
+      --atelier-terra-soft: #FCECE5;
+      --atelier-ochre: #B7791F;
+      --atelier-ochre-soft: #FDF3DC;
+    }
+
+    body {
+      background-color: var(--atelier-bg);
+      color: var(--atelier-ink);
+      font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+    }
+
+    .font-editorial {
+      font-family: 'Georgia', 'Cambria', 'Times New Roman', serif;
+    }
+
+    .studio-card {
+      background-color: var(--atelier-surface);
+      border: 1px solid var(--atelier-border);
+      box-shadow: 0 8px 24px -12px rgba(29, 38, 34, 0.08);
+    }
+
+    .sand-pill {
+      background-color: var(--atelier-sand);
+      border: 1px solid var(--atelier-border);
+    }
+
+    @keyframes gentleBreathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .breathe-circle {
+      animation: gentleBreathe 4.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-24 md:pb-10">
+
+  <!-- Clean, Logo-Free Top Bar (Auto-adapts to any desktop or mobile screen) -->
+  <header class="sticky top-0 z-30 border-b border-[#E5DDD0] bg-[#F7F4EE]/95 backdrop-blur-md">
+    <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+      <div class="flex items-center gap-3">
+        <span class="font-editorial text-xl font-semibold tracking-tight text-[#1D2622]">NR learn AI</span>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav id="desktop-nav" class="hidden md:flex items-center gap-1 rounded-full bg-[#EFE9DE] p-1 border border-[#E5DDD0]"></nav>
+    </div>
+  </header>
+
+  <!-- Main Fluid App Container -->
+  <main id="app-shell" class="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6 transition-all duration-300">
+    <div id="screen-content" class="space-y-6"></div>
+  </main>
+
+  <!-- Mobile Bottom Tab Bar (Thumb-friendly on phones & tablets) -->
+  <nav id="mobile-nav" class="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#E5DDD0] bg-[#FFFDF9]/95 backdrop-blur-md px-2 py-2 flex items-center justify-around text-xs"></nav>
+
+  <script>
+    const TABS = [
+      { id: 'today', label: 'Today' },
+      { id: 'practice', label: 'Practice' },
+      { id: 'roleplay', label: 'Roleplay' },
+      { id: 'review', label: 'Review' }
+    ];
+
+    const STYLE_PRESETS = {
+      'Warm & Clear': {
+        wpm: 136,
+        tip: 'Friendly, steady tone for everyday calls',
+        script: '“I really like how our team stays calm when plans change. When we take one quiet breath before our main point, everyone feels heard.”',
+        keys: ['1. Stay calm when plans change', '2. Take one quiet breath', '3. Share the main point clearly']
+      },
+      'Confident': {
+        wpm: 144,
+        tip: 'Crisp, grounded delivery for pitches & interviews',
+        script: '“We cut customer wait time in half because we focused on one clear bottleneck first. Here are the three results our team delivered this quarter.”',
+        keys: ['1. State the exact bottleneck', '2. Share the 50% result clearly', '3. Land on 3 concrete takeaways']
+      },
+      'Storytelling': {
+        wpm: 126,
+        tip: 'Expressive pace with room for dramatic pauses',
+        script: '“Last Tuesday, right before our launch, the whole demo froze. Instead of rushing, we paused for two seconds, smiled, and walked through the story calmly.”',
+        keys: ['1. Set the scene (Last Tuesday)', '2. Pause 2s at the turning point', '3. End with the calm lesson']
+      }
+    };
+
+    let state = {
+      tab: 'today',
+      selectedDay: 6,
+      // Practice
+      isSpeaking: false,
+      wpm: 136,
+      pausing: false,
+      promptView: 'script',
+      editingPrompt: false,
+      customScript: '',
+      room: 'Team Chat',
+      goal: 'Warm & Clear',
+      // Roleplay
+      rpMode: 'Interview',
+      isListeningMic: false,
+      voiceReadout: true,
+      rpMessages: [
+        { from: 'partner', text: 'Tell me about a time you solved a tricky problem and how you brought people along.' }
+      ],
+      // Review
+      selectedWord: 13
+    };
+
+    const WEEK_PROGRESS = [
+      { day: 'Mon', score: 74, note: 'Started steady pacing' },
+      { day: 'Tue', score: 76, note: 'Fewer rushed endings' },
+      { day: 'Wed', score: 79, note: 'First calm 1.5s pause' },
+      { day: 'Thu', score: 80, note: 'Warm tone in Roleplay' },
+      { day: 'Fri', score: 83, note: 'Natural word flow' },
+      { day: 'Sat', score: 85, note: 'Consistent 136 wpm' },
+      { day: 'Sun', score: 87, note: 'Best clarity this week!' }
+    ];
+
+    const REVIEW_WORDS = [
+      { w: 'I', kind: 'normal', note: 'Normal word.' },
+      { w: 'really', kind: 'normal', note: 'Normal word.' },
+      { w: 'like', kind: 'good', note: 'Natural grammar — used as a normal verb ("I really like"), so it is not counted as a mistake.' },
+      { w: 'how', kind: 'normal', note: 'Normal word.' },
+      { w: 'our', kind: 'normal', note: 'Normal word.' },
+      { w: 'team', kind: 'normal', note: 'Normal word.' },
+      { w: 'worked', kind: 'normal', note: 'Normal word.' },
+      { w: 'well', kind: 'good', note: 'Natural grammar — used to describe how the team worked, not a filler.' },
+      { w: '1.8s Pause', kind: 'pause', note: 'Great pause! Taking a calm breath here gave your next point real weight.', instead: 'Keep doing this! A 1.5–2s silent breath right before your main point makes people listen closely.' },
+      { w: 'and', kind: 'normal', note: 'Normal word.' },
+      { w: 'the', kind: 'normal', note: 'Normal word.' },
+      { w: 'plan', kind: 'normal', note: 'Normal word.' },
+      { w: 'was,', kind: 'normal', note: 'Normal word.' },
+      { w: 'like,', kind: 'filler', note: 'Habit filler — "like" was used here while thinking of the next word.', instead: 'Pause silently for 1 second before "so clear" — e.g. "and the plan was... so clear."', cleanAudio: 'and the plan was... so clear.' },
+      { w: 'um,', kind: 'filler', note: 'Quick hesitation sound ("um") between words.', instead: 'Close your lips gently for a quiet half-second breath instead of saying "um": "and the plan was... so clear."', cleanAudio: 'and the plan was... so clear.' },
+      { w: 'so', kind: 'good', note: 'Natural grammar — used as "so clear", not a filler.' },
+      { w: 'clear.', kind: 'normal', note: 'Normal word.' }
+    ];
+
+    let wavePhase = 0;
+    let waveRaf = null;
+
+    function setGoal(goalName) {
+      state.goal = goalName;
+      state.customScript = '';
+      state.editingPrompt = false;
+      const preset = STYLE_PRESETS[goalName];
+      if (preset) state.wpm = preset.wpm;
+      render();
+    }
+
+    function setRoom(roomName) {
+      state.room = roomName;
+      render();
+    }
+
+    function saveCustomPrompt() {
+      const box = document.getElementById('custom-prompt-box');
+      if (box) state.customScript = box.value.trim();
+      state.editingPrompt = false;
+      render();
+    }
+
+    function extractKeyPoints(text, fallbackKeys) {
+      if (!state.customScript) return fallbackKeys;
+      const sentences = text.replace(/[“”"]/g, '').split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 4);
+      const stop = new Set(['this','that','with','from','have','they','were','will','what','when','your','about','into','just','like','really','very','more','then','because']);
+      if (sentences.length === 0) return fallbackKeys;
+      return sentences.slice(0, 3).map((s, idx) => {
+        const words = s.replace(/[^a-zA-Z0-9\s-]/g, '').split(/\s+/).filter(w => w.length >= 3 && !stop.has(w.toLowerCase()));
+        const snippet = words.slice(0, 4).join(' ');
+        return `${idx + 1}. ${snippet || s.slice(0, 32)}`;
+      });
+    }
+
+    function speakCalm(text) {
+      try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.rate = 0.96;
+          window.speechSynthesis.speak(u);
+        }
+      } catch {}
+    }
+
+    function speakCleanClip() {
+      const sel = REVIEW_WORDS[state.selectedWord];
+      if (sel && sel.cleanAudio) speakCalm(sel.cleanAudio);
+    }
+
+    function setTab(id) {
+      state.tab = id;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateWpmLive(val) {
+      state.pausing = false;
+      state.isSpeaking = true;
+      state.wpm = Number(val);
+      const wpmEl = document.getElementById('live-wpm-readout');
+      const orbEl = document.getElementById('orb-wpm-readout');
+      const pillEl = document.getElementById('live-pace-pill');
+      if (wpmEl) wpmEl.textContent = `${state.wpm} words/min`;
+      if (orbEl) orbEl.textContent = `${state.wpm} wpm`;
+      if (pillEl) {
+        pillEl.textContent = state.wpm > 158
+          ? 'A little fast — try slowing down gently'
+          : state.wpm < 115
+          ? 'Very relaxed — add a touch more energy'
+          : 'Comfortable, natural pace';
+      }
+    }
+
+    function toggleSpeaking() {
+      if (state.isSpeaking) {
+        state.isSpeaking = false;
+        state.pausing = false;
+        setTab('review');
+        return;
+      }
+      state.isSpeaking = true;
+      render();
+    }
+
+    function togglePauseSim() {
+      state.pausing = !state.pausing;
+      if (state.pausing) state.isSpeaking = true;
+      render();
+    }
+
+    const ROLEPLAY_PRESETS = {
+      'Interview': {
+        partner: 'Maya · Hiring Lead',
+        opening: 'Tell me about a time you solved a tricky problem and how you brought people along.',
+        examples: [
+          {
+            label: 'Clear story with result',
+            user: 'We listened to users first, removed extra steps, and cut task time in half.',
+            reply: 'That is a clear result. How did your team decide which step to simplify first?'
+          },
+          {
+            label: 'Short general answer',
+            user: 'We basically tried to make the app much nicer for everyone.',
+            reply: 'Nice goal! Could you give one specific change you made so I can picture it?'
+          }
+        ]
+      },
+      'Product Pitch': {
+        partner: 'Daniel · Customer Lead',
+        opening: 'What makes your idea genuinely easier for everyday people to use?',
+        examples: [
+          {
+            label: 'Clear value pitch',
+            user: 'People can open it on any phone or laptop and get calm, plain-English voice tips in 60 seconds.',
+            reply: 'I like how simple that sounds. What keeps someone coming back after their first week?'
+          },
+          {
+            label: 'Broad pitch',
+            user: 'It has lots of smart AI features and metrics for speaking.',
+            reply: 'Most tools claim smart AI—what is the single frustration your users stop feeling on day one?'
+          }
+        ]
+      },
+      'Everyday Q&A': {
+        partner: 'Elena · Team Host',
+        opening: 'You have 30 seconds at a team check-in—what is the main update today?',
+        examples: [
+          {
+            label: 'Focused 2-part update',
+            user: 'We finished the new screen flow yesterday, and today we are testing it on mobile before sharing.',
+            reply: 'Super crisp! Is there anything you need from the rest of the team before tomorrow?'
+          },
+          {
+            label: 'Unfocused update',
+            user: 'Uh, we are kind of working on a bunch of fixes and stuff right now.',
+            reply: 'Thanks! If you pick just one top priority for today, what should everyone know about?'
+          }
+        ]
+      }
+    };
+
+    function selectRoleplayMode(mode) {
+      state.rpMode = mode;
+      const preset = ROLEPLAY_PRESETS[mode] || ROLEPLAY_PRESETS['Interview'];
+      state.rpMessages = [{ from: 'partner', text: preset.opening }];
+      render();
+    }
+
+    function tryExample(idx) {
+      const preset = ROLEPLAY_PRESETS[state.rpMode] || ROLEPLAY_PRESETS['Interview'];
+      const ex = preset.examples[idx];
+      if (ex) addRoleplayTurn(ex.user, ex.reply);
+    }
+
+    function addRoleplayTurn(userLine, replyLine) {
+      state.rpMessages = [
+        ...state.rpMessages,
+        { from: 'you', text: userLine },
+        { from: 'partner', text: replyLine }
+      ];
+      if (state.voiceReadout) speakCalm(replyLine);
+      render();
+    }
+
+    function speakRoleplayAnswer() {
+      if (state.isListeningMic) return;
+      const preset = ROLEPLAY_PRESETS[state.rpMode] || ROLEPLAY_PRESETS['Interview'];
+      const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (SpeechRec) {
+        try {
+          const rec = new SpeechRec();
+          rec.lang = 'en-US';
+          rec.interimResults = false;
+          state.isListeningMic = true;
+          render();
+          rec.onresult = (e) => {
+            state.isListeningMic = false;
+            const spoken = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+            if (spoken) {
+              const followUp = spoken.length > 45
+                ? 'That was clear and natural. What part of that moment taught you the most?'
+                : 'Thanks! Could you share one quick real example to bring that to life?';
+              addRoleplayTurn(spoken, followUp);
+            } else {
+              render();
+            }
+          };
+          rec.onerror = () => {
+            state.isListeningMic = false;
+            const ex = preset.examples[0];
+            addRoleplayTurn(ex.user, ex.reply);
+          };
+          rec.onend = () => {
+            if (state.isListeningMic) {
+              state.isListeningMic = false;
+              render();
+            }
+          };
+          rec.start();
+          return;
+        } catch {}
+      }
+      // Graceful fallback when microphone/Web Speech API is unavailable
+      state.isListeningMic = true;
+      render();
+      setTimeout(() => {
+        state.isListeningMic = false;
+        const ex = preset.examples[0];
+        addRoleplayTurn(ex.user, ex.reply);
+      }, 1100);
+    }
+
+    function sendCustomRoleplay() {
+      const input = document.getElementById('rp-input');
+      if (!input || !input.value.trim()) return;
+      const text = input.value.trim();
+      const followUp =
+        text.length > 45
+          ? 'That is a helpful example. What part of that situation was hardest for you personally?'
+          : 'Got it — could you share one quick real-life result to make that even stronger?';
+      addRoleplayTurn(text, followUp);
+    }
+
+    function renderToday(isPhone) {
+      return `
+        <!-- Warm Editorial Hero -->
+        <section class="studio-card rounded-3xl p-6 sm:p-8">
+          <div class="flex ${isPhone ? 'flex-col' : 'flex-col md:flex-row md:items-center md:justify-between'} gap-6">
+            <div class="space-y-3 max-w-xl">
+              <p class="text-xs font-medium uppercase tracking-widest text-[#1E4D40]">Daily Speaking Studio</p>
+              <h1 class="font-editorial text-2xl sm:text-3xl font-semibold leading-snug text-[#1D2622]">
+                Good afternoon. Your voice sounded calm, natural, and steady.
+              </h1>
+              <p class="text-sm leading-relaxed text-[#5F6B65]">
+                In your last session, you spoke at an easy pace and took <strong>2 natural pauses</strong> before key points.
+              </p>
+              <div class="inline-flex items-center gap-2 rounded-2xl bg-[#FDF3DC] border border-[#EED9A7] px-3.5 py-2 text-xs text-[#6E4912]">
+                <span class="font-semibold">Today’s gentle focus:</span>
+                <span>Take one quiet breath instead of rushing into new sentences.</span>
+              </div>
+            </div>
+
+            <!-- Single Calm Clarity Ring -->
+            <div class="flex flex-col items-center shrink-0">
+              <div class="relative flex h-32 w-32 items-center justify-center">
+                <svg viewBox="0 0 120 120" class="h-32 w-32 -rotate-90">
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="#E5DDD0" stroke-width="9" />
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="#1E4D40" stroke-width="9" stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="42" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="font-editorial text-3xl font-semibold text-[#1D2622]">87</span>
+                  <span class="text-xs text-[#5F6B65]">Clarity</span>
+                </div>
+              </div>
+              <span class="mt-2 text-xs text-[#5F6B65]">6-day calm habit</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Clean Action Cards -->
+        <section class="grid ${isPhone ? 'grid-cols-1' : 'sm:grid-cols-3'} gap-4">
+          <button onclick="setTab('practice')" class="studio-card rounded-2xl p-5 text-left hover:border-[#1E4D40] transition">
+            <div class="text-xs font-medium text-[#1E4D40]">Solo or Audience</div>
+            <div class="mt-1 text-base font-semibold text-[#1D2622]">Practice Speaking</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#5F6B65]">Paste your notes, speak freely, and watch live pacing.</p>
+          </button>
+
+          <button onclick="setTab('roleplay')" class="studio-card rounded-2xl p-5 text-left hover:border-[#1E4D40] transition">
+            <div class="text-xs font-medium text-[#C95F3A]">Back &amp; Forth</div>
+            <div class="mt-1 text-base font-semibold text-[#1D2622]">Conversation Practice</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#5F6B65]">Answer interview, pitch, or meeting questions out loud.</p>
+          </button>
+
+          <button onclick="setTab('review')" class="studio-card rounded-2xl p-5 text-left hover:border-[#1E4D40] transition">
+            <div class="text-xs font-medium text-[#1E4D40]">Word-by-Word</div>
+            <div class="mt-1 text-base font-semibold text-[#1D2622]">Last Speech Notes</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#5F6B65]">See what went well and hear smoother phrasing fixes.</p>
+          </button>
+        </section>
+
+        <!-- Friendly 7-Day Progress Line -->
+        <section class="studio-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-[#1D2622]">Your Clarity grew from 74 → 87 this week</h2>
+              <p class="text-xs text-[#5F6B65]">${WEEK_PROGRESS[state.selectedDay].day}: ${WEEK_PROGRESS[state.selectedDay].score} Clarity — ${WEEK_PROGRESS[state.selectedDay].note}</p>
+            </div>
+            <span class="rounded-full bg-[#E3EFEA] px-3 py-1 text-xs font-semibold text-[#1E4D40]">+13 pts</span>
+          </div>
+
+          <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-4">
+            <svg viewBox="0 0 600 96" class="w-full h-24 overflow-visible">
+              <defs>
+                <linearGradient id="weekFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1E4D40" stop-opacity="0.18"/>
+                  <stop offset="100%" stop-color="#1E4D40" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <path d="M 30 72 L 120 64 L 210 50 L 300 45 L 390 32 L 480 23 L 570 14 L 570 86 L 30 86 Z" fill="url(#weekFill)"/>
+              <polyline fill="none" stroke="#1E4D40" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="30,72 120,64 210,50 300,45 390,32 480,23 570,14"/>
+              ${WEEK_PROGRESS.map((d, i) => {
+                const x = 30 + i * 90;
+                const y = 72 - ((d.score - 74) / 13) * 58;
+                const active = state.selectedDay === i;
+                return `
+                  <g onclick="state.selectedDay=${i};render()" style="cursor:pointer">
+                    <circle cx="${x}" cy="${y}" r="${active ? 7 : 5}" fill="${active ? '#C95F3A' : '#1E4D40'}" stroke="#FFFDF9" stroke-width="2"/>
+                    <text x="${x}" y="92" text-anchor="middle" font-size="11" fill="#5F6B65">${d.day}</text>
+                  </g>
+                `;
+              }).join('')}
+            </svg>
+          </div>
+        </section>
+
+        <!-- Recent Sessions List -->
+        <section class="studio-card rounded-3xl p-5 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-[#1D2622]">Recent Practice</h2>
+            <span class="text-xs text-[#5F6B65]">Tap to open notes</span>
+          </div>
+          <div class="divide-y divide-[#E5DDD0]">
+            <button onclick="setTab('review')" class="flex w-full items-center justify-between py-3 text-left hover:opacity-80">
+              <div>
+                <div class="text-sm font-medium text-[#1D2622]">Team Update Opening</div>
+                <div class="text-xs text-[#5F6B65]">Calm pace · 2 great pauses · natural wording</div>
+              </div>
+              <span class="rounded-full bg-[#E3EFEA] px-3 py-1 text-xs font-semibold text-[#1E4D40]">87 Clarity</span>
+            </button>
+            <button onclick="setTab('review')" class="flex w-full items-center justify-between py-3 text-left hover:opacity-80">
+              <div>
+                <div class="text-sm font-medium text-[#1D2622]">Job Interview Story</div>
+                <div class="text-xs text-[#5F6B65]">Warm tone · clear main point</div>
+              </div>
+              <span class="rounded-full bg-[#E3EFEA] px-3 py-1 text-xs font-semibold text-[#1E4D40]">83 Clarity</span>
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderPractice(isPhone) {
+      const stylePreset = STYLE_PRESETS[state.goal] || STYLE_PRESETS['Warm & Clear'];
+      const activeScript = state.customScript || stylePreset.script;
+
+      const paceMsg = state.pausing
+        ? 'Lovely 1.8s pause — listeners stay engaged'
+        : state.wpm > 158
+        ? 'A little fast — try slowing down gently'
+        : state.wpm < 115
+        ? 'Very relaxed — add a touch more energy'
+        : stylePreset.tip;
+
+      const paceBg = state.pausing
+        ? 'bg-[#FDF3DC] text-[#6E4912] border-[#EED9A7]'
+        : state.wpm > 158
+        ? 'bg-[#FCECE5] text-[#8E3A1E] border-[#F3C5B4]'
+        : 'bg-[#E3EFEA] text-[#1E4D40] border-[#BDD8CE]';
+
+      const roomCardHtml = state.room === 'Solo Mirror'
+        ? `
+          <div class="studio-card rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-sm text-[#1D2622]">Solo Mirror</span>
+              <span class="text-[#1E4D40] font-medium">${state.isSpeaking ? 'Tracking posture' : 'Mirror ready'}</span>
+            </div>
+            <div class="rounded-2xl bg-[#F7F4EE] border border-dashed border-[#C9BFA9] p-5 text-center space-y-2">
+              <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#1E4D40] bg-[#E3EFEA] text-sm font-semibold text-[#1E4D40]">You</div>
+              <p class="text-xs text-[#5F6B65]">Keep your eyes near the top of your screen and relax your shoulders.</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              <div class="rounded-xl bg-[#F7F4EE] border border-[#E5DDD0] p-2.5"><div class="text-[#5F6B65]">Eye Contact</div><div class="font-semibold text-[#1D2622]">88%</div></div>
+              <div class="rounded-xl bg-[#F7F4EE] border border-[#E5DDD0] p-2.5"><div class="text-[#5F6B65]">Expression</div><div class="font-semibold text-[#1D2622]">Warm</div></div>
+              <div class="rounded-xl bg-[#F7F4EE] border border-[#E5DDD0] p-2.5"><div class="text-[#5F6B65]">Posture</div><div class="font-semibold text-[#1D2622]">Steady</div></div>
+            </div>
+          </div>
+        `
+        : state.room === 'Stage Talk'
+        ? `
+          <div class="studio-card rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-sm text-[#1D2622]">Stage Talk · 120+ Audience</span>
+              <span class="text-[#1E4D40] font-medium">${state.wpm > 158 ? 'Pace feels rushed' : 'Room is leaning in'}</span>
+            </div>
+            <div class="rounded-2xl bg-[#1E4D40] text-white p-4 space-y-3">
+              <div class="flex items-center justify-between text-xs opacity-90">
+                <span>Front &amp; Middle Rows</span>
+                <span>${state.wpm > 158 ? '76% Engaged' : '93% Engaged'}</span>
+              </div>
+              <div class="grid grid-cols-6 gap-2 text-center">
+                ${['A','B','C','D','E','F','G','H','I','J','K','L'].map((seat, idx) => `
+                  <div class="h-7 rounded-full flex items-center justify-center text-xs font-medium ${idx % 2 === 0 ? 'bg-white/20' : 'bg-white/10'}">${seat}</div>
+                `).join('')}
+              </div>
+              <p class="text-xs opacity-90">${state.pausing ? 'The whole room stays quiet and focused through your pause.' : 'Project slightly toward the back row with clear pauses.'}</p>
+            </div>
+          </div>
+        `
+        : `
+          <div class="studio-card rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-sm text-[#1D2622]">Team Chat · 3 Listeners</span>
+              <span class="text-[#1E4D40] font-medium">${state.wpm > 158 ? 'Trying to keep up' : 'Attentive & relaxed'}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              ${[
+                { name: 'Maya', role: 'Listener' },
+                { name: 'Sam', role: 'Teammate' },
+                { name: 'Elena', role: 'Lead' }
+              ].map(p => `
+                <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-3">
+                  <div class="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-[#E3EFEA] text-sm font-semibold text-[#1E4D40]">
+                    ${p.name[0]}
+                  </div>
+                  <div class="font-medium text-[#1D2622]">${p.name}</div>
+                  <div class="text-[#5F6B65]">${state.wpm > 158 ? 'Focused' : state.pausing ? 'Listening' : 'Nodding'}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+      return `
+        <!-- Simple Goal & Room Selector -->
+        <section class="studio-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[#5F6B65] mr-1">Speaking style:</span>
+            ${Object.keys(STYLE_PRESETS).map(g => `
+              <button onclick="setGoal('${g}')" class="px-3 py-1.5 rounded-full border transition ${state.goal === g ? 'bg-[#1E4D40] text-white border-[#1E4D40]' : 'bg-[#FFFDF9] text-[#5F6B65] border-[#E5DDD0] hover:border-[#1E4D40]'}">${g}</button>
+            `).join('')}
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[#5F6B65] mr-1">Setting:</span>
+            ${['Team Chat', 'Stage Talk', 'Solo Mirror'].map(r => `
+              <button onclick="setRoom('${r}')" class="px-3 py-1.5 rounded-full border transition ${state.room === r ? 'bg-[#C95F3A] text-white border-[#C95F3A]' : 'bg-[#FFFDF9] text-[#5F6B65] border-[#E5DDD0] hover:border-[#C95F3A]'}">${r}</button>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="grid ${isPhone ? 'grid-cols-1' : 'lg:grid-cols-12'} gap-5">
+          <!-- Organic Voice Ripple Canvas (Left) -->
+          <div class="${isPhone ? '' : 'lg:col-span-7'} studio-card rounded-3xl p-6 flex flex-col items-center justify-between space-y-5">
+            <div class="w-full flex items-center justify-between gap-2 text-xs">
+              <span id="live-pace-pill" class="rounded-full border px-3 py-1 font-medium ${paceBg}">${paceMsg}</span>
+              <span id="live-wpm-readout" class="text-[#5F6B65] shrink-0">${state.wpm} words/min</span>
+            </div>
+
+            <!-- Organic Watercolor Sound Ripple Canvas -->
+            <div class="relative flex items-center justify-center py-2">
+              <canvas id="organic-wave" width="280" height="240" class="block max-w-full"></canvas>
+              <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span class="text-xs uppercase tracking-wider text-[#5F6B65]">${state.pausing ? 'Quiet Pause' : state.isSpeaking ? state.goal : 'Ready'}</span>
+                <span id="orb-wpm-readout" class="font-editorial text-2xl font-semibold text-[#1D2622] mt-0.5">${state.pausing ? 'Breathe' : state.isSpeaking ? `${state.wpm} wpm` : 'Tap Start'}</span>
+              </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="w-full space-y-4 pt-3 border-t border-[#E5DDD0]">
+              <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button onclick="toggleSpeaking()" class="px-5 py-2.5 rounded-full text-sm font-medium transition ${state.isSpeaking ? 'bg-[#C95F3A] text-white' : 'bg-[#1E4D40] text-white'}">
+                  ${state.isSpeaking ? 'Finish & View Notes' : 'Start Practice'}
+                </button>
+                <button onclick="togglePauseSim()" class="px-4 py-2.5 rounded-full border border-[#E5DDD0] bg-[#EFE9DE] text-xs font-medium text-[#1D2622] hover:border-[#1E4D40]">
+                  ${state.pausing ? 'Resume Talking' : 'Test a Calm Pause'}
+                </button>
+              </div>
+
+              <div class="flex items-center gap-3 text-xs">
+                <span class="text-[#5F6B65] shrink-0">Speaking speed</span>
+                <input type="range" min="95" max="185" value="${state.wpm}" oninput="updateWpmLive(this.value)" onchange="render()" class="w-full accent-[#1E4D40]" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Helpful Notes / Prompter + Listeners (Right) -->
+          <div class="${isPhone ? '' : 'lg:col-span-5'} space-y-4">
+            <div class="studio-card rounded-3xl p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold text-[#1D2622]">Speaking Prompt</h3>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="state.editingPrompt=!state.editingPrompt;render()" class="px-2.5 py-1 rounded-full border border-[#E5DDD0] text-xs font-medium text-[#1E4D40] hover:border-[#1E4D40]">
+                    ${state.editingPrompt ? 'Cancel' : 'Edit my notes'}
+                  </button>
+                  <div class="inline-flex rounded-full bg-[#EFE9DE] p-1 text-xs border border-[#E5DDD0]">
+                    <button onclick="state.promptView='script';render()" class="px-2.5 py-1 rounded-full ${state.promptView === 'script' ? 'bg-[#FFFDF9] font-medium text-[#1D2622] shadow-sm' : 'text-[#5F6B65]'}">Full Text</button>
+                    <button onclick="state.promptView='keys';render()" class="px-2.5 py-1 rounded-full ${state.promptView === 'keys' ? 'bg-[#FFFDF9] font-medium text-[#1D2622] shadow-sm' : 'text-[#5F6B65]'}">Key Words</button>
+                  </div>
+                </div>
+              </div>
+
+              ${state.editingPrompt ? `
+                <div class="space-y-2">
+                  <textarea id="custom-prompt-box" rows="3" placeholder="Paste your interview intro or presentation notes here..." class="w-full rounded-2xl border border-[#E5DDD0] bg-[#F7F4EE] p-3 text-sm text-[#1D2622] focus:border-[#1E4D40] focus:outline-none">${activeScript.replace(/^“|”$/g, '')}</textarea>
+                  <button onclick="saveCustomPrompt()" class="px-4 py-1.5 rounded-full bg-[#1E4D40] text-white text-xs font-medium">Use My Notes</button>
+                </div>
+              ` : state.promptView === 'script' ? `
+                <p class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-4 text-sm leading-relaxed text-[#1D2622]">
+                  ${activeScript}
+                </p>
+              ` : `
+                <div class="space-y-2 text-xs">
+                  ${extractKeyPoints(activeScript, stylePreset.keys).map((k, idx) => `
+                    <div class="rounded-xl px-3.5 py-2.5 font-medium ${idx === 0 ? 'bg-[#E3EFEA] text-[#1E4D40]' : idx === 1 ? 'bg-[#FDF3DC] text-[#6E4912]' : 'bg-[#EFE9DE] text-[#1D2622]'}">${k}</div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+
+            ${roomCardHtml}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderRoleplay(isPhone) {
+      const preset = ROLEPLAY_PRESETS[state.rpMode] || ROLEPLAY_PRESETS['Interview'];
+      return `
+        <section class="flex flex-wrap items-center gap-2">
+          ${Object.keys(ROLEPLAY_PRESETS).map(m => `
+            <button onclick="selectRoleplayMode('${m}')"
+              class="px-4 py-2 rounded-full text-xs font-medium border transition ${state.rpMode === m ? 'bg-[#1E4D40] text-white border-[#1E4D40]' : 'bg-[#FFFDF9] text-[#5F6B65] border-[#E5DDD0] hover:border-[#1E4D40]'}">
+              ${m}
+            </button>
+          `).join('')}
+        </section>
+
+        <section class="studio-card rounded-3xl p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD0] pb-4">
+            <div class="flex items-center gap-3">
+              <div class="flex h-11 w-11 items-center justify-center rounded-full bg-[#FCECE5] text-[#C95F3A] font-semibold">${preset.partner[0]}</div>
+              <div>
+                <div class="text-sm font-semibold text-[#1D2622]">${preset.partner}</div>
+                <div class="text-xs text-[#5F6B65]">${state.rpMode} · Replies naturally with gentle follow-up questions</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="state.voiceReadout=!state.voiceReadout;render()" class="px-3 py-2 rounded-full border border-[#E5DDD0] bg-[#FFFDF9] text-xs font-medium text-[#5F6B65] hover:text-[#1D2622]">
+                ${state.voiceReadout ? '🔊 Voice On' : '🔇 Voice Off'}
+              </button>
+              <button onclick="setTab('review')" class="px-3.5 py-2 rounded-full bg-[#EFE9DE] text-xs font-medium text-[#1D2622] hover:bg-[#E5DDD0]">
+                End &amp; Review
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3 max-h-80 overflow-y-auto pr-1">
+            ${state.rpMessages.map(msg => `
+              <div class="flex ${msg.from === 'you' ? 'justify-end' : 'justify-start'}">
+                <div class="max-w-lg rounded-2xl px-4 py-3 text-sm leading-relaxed ${msg.from === 'you' ? 'bg-[#1E4D40] text-white' : 'bg-[#F7F4EE] border border-[#E5DDD0] text-[#1D2622]'}">
+                  ${msg.text}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Voice Mic + Reply Box + Quick Examples -->
+          <div class="space-y-3 pt-3 border-t border-[#E5DDD0]">
+            <div class="flex ${isPhone ? 'flex-col' : 'flex-row'} gap-2">
+              <button onclick="speakRoleplayAnswer()" class="px-4 py-2.5 rounded-full text-sm font-medium shrink-0 transition ${state.isListeningMic ? 'bg-[#C95F3A] text-white animate-pulse' : 'bg-[#FCECE5] border border-[#F3C5B4] text-[#8E3A1E] hover:bg-[#F8DED3]'}">
+                ${state.isListeningMic ? '🎙️ Listening...' : '🎙️ Speak Answer'}
+              </button>
+              <input id="rp-input" onkeydown="if(event.key==='Enter')sendCustomRoleplay()" placeholder="Or type your answer here..." class="flex-1 rounded-full border border-[#E5DDD0] bg-[#F7F4EE] px-4 py-2.5 text-sm text-[#1D2622] placeholder:text-[#5F6B65] focus:border-[#1E4D40] focus:outline-none" />
+              <button onclick="sendCustomRoleplay()" class="px-5 py-2.5 rounded-full bg-[#1E4D40] text-white text-sm font-medium shrink-0">
+                Send
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-[#5F6B65]">Try an example:</span>
+              ${preset.examples.map((ex, i) => `
+                <button onclick="tryExample(${i})" class="px-3 py-1.5 rounded-full bg-[#EFE9DE] text-[#1D2622] hover:bg-[#E5DDD0]">
+                  ${ex.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderReview(isPhone) {
+      const sel = REVIEW_WORDS[state.selectedWord] || REVIEW_WORDS[2];
+      const pillBg =
+        sel.kind === 'filler'
+          ? 'bg-[#FCECE5] border-[#F3C5B4] text-[#8E3A1E]'
+          : sel.kind === 'pause'
+          ? 'bg-[#FDF3DC] border-[#EED9A7] text-[#6E4912]'
+          : 'bg-[#E3EFEA] border-[#BDD8CE] text-[#1E4D40]';
+
+      return `
+        <section class="studio-card rounded-3xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-1">
+              <span class="text-xs font-medium text-[#1E4D40]">Session Summary</span>
+              <h1 class="font-editorial text-2xl font-semibold text-[#1D2622]">Team Update Opening</h1>
+              <p class="text-sm text-[#5F6B65]">Normal words like “like”, “well”, and “so” were kept green because you used them naturally.</p>
+            </div>
+            <div class="rounded-2xl bg-[#E3EFEA] px-4 py-2.5 text-center">
+              <div class="font-editorial text-2xl font-semibold text-[#1E4D40]">87</div>
+              <div class="text-xs text-[#1E4D40]">Clarity</div>
+            </div>
+          </div>
+
+          <div class="grid ${isPhone ? 'grid-cols-1' : 'sm:grid-cols-3'} gap-3 pt-2">
+            <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-3.5">
+              <div class="text-xs text-[#5F6B65]">Speaking Pace</div>
+              <div class="mt-0.5 text-base font-semibold text-[#1D2622]">138 words/min</div>
+              <div class="text-xs text-[#1E4D40]">Easy to follow</div>
+            </div>
+            <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-3.5">
+              <div class="text-xs text-[#5F6B65]">Good Pauses</div>
+              <div class="mt-0.5 text-base font-semibold text-[#1D2622]">1.8s pause praised</div>
+              <div class="text-xs text-[#B7791F]">Gave your point weight</div>
+            </div>
+            <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-3.5">
+              <div class="text-xs text-[#5F6B65]">Natural Words Spared</div>
+              <div class="mt-0.5 text-base font-semibold text-[#1D2622]">3 kept green</div>
+              <div class="text-xs text-[#1E4D40]">Only 2 real crutches</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Clean Interactive Transcript -->
+        <section class="studio-card rounded-3xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-sm font-semibold text-[#1D2622]">Tap any highlighted word</span>
+            <div class="flex flex-wrap gap-3">
+              <span class="text-[#1E4D40] font-medium">● Green = Natural word</span>
+              <span class="text-[#C95F3A] font-medium">● Terracotta = Habit filler</span>
+              <span class="text-[#B7791F] font-medium">● Gold = Good pause</span>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-4 flex flex-wrap items-center gap-1.5 leading-8">
+            ${REVIEW_WORDS.map((item, idx) => {
+              let style = 'text-[#1D2622] border-transparent';
+              if (item.kind === 'good') style = 'bg-[#E3EFEA] text-[#1E4D40] border-[#BDD8CE] font-medium';
+              if (item.kind === 'filler') style = 'bg-[#FCECE5] text-[#8E3A1E] border-[#F3C5B4] font-medium';
+              if (item.kind === 'pause') style = 'bg-[#FDF3DC] text-[#6E4912] border-[#EED9A7] font-medium';
+              const active = state.selectedWord === idx ? 'ring-2 ring-[#1E4D40]' : '';
+              return `<button onclick="state.selectedWord=${idx};render()" class="rounded-xl border px-2.5 py-0.5 text-sm transition ${style} ${active}">${item.w}</button>`;
+            }).join('')}
+          </div>
+
+          <div class="rounded-2xl border p-4 space-y-2.5 text-sm ${pillBg}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-semibold">“${sel.w}”</div>
+              ${sel.cleanAudio ? `
+                <button onclick="speakCleanClip()" class="px-3 py-1 rounded-full bg-[#FFFDF9] border border-[#E5DDD0] text-xs font-medium text-[#1D2622] hover:border-[#1E4D40]">
+                  🔊 Hear clean version
+                </button>
+              ` : ''}
+            </div>
+            <p class="text-xs leading-relaxed">${sel.note}</p>
+            ${sel.instead ? `
+              <div class="rounded-xl bg-[#FFFDF9]/80 border border-[#E5DDD0] px-3.5 py-2.5 text-xs text-[#1D2622]">
+                <span class="font-semibold text-[#1E4D40]">Try saying this instead:</span> ${sel.instead}
+              </div>
+            ` : ''}
+          </div>
+        </section>
+      `;
+    }
+
+    function drawOrganicWave() {
+      cancelAnimationFrame(waveRaf);
+      const canvas = document.getElementById('organic-wave');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+
+      const paint = () => {
+        if (!document.getElementById('organic-wave')) return;
+        wavePhase += state.pausing ? 0.015 : state.isSpeaking ? 0.036 : 0.016;
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        ctx.clearRect(0, 0, w, h);
+
+        const amp = state.pausing ? 3 : state.isSpeaking ? Math.min(18, (state.wpm - 80) / 5) : 5;
+        const rings = [
+          { r: 86, color: 'rgba(30, 77, 64, 0.16)', fill: 'rgba(227, 239, 234, 0.55)', speed: 1 },
+          { r: 70, color: state.wpm > 158 ? 'rgba(201, 95, 58, 0.32)' : 'rgba(30, 77, 64, 0.28)', fill: 'rgba(253, 243, 220, 0.45)', speed: -1.3 },
+          { r: 54, color: state.pausing ? 'rgba(183, 121, 31, 0.5)' : 'rgba(201, 95, 58, 0.35)', fill: 'rgba(255, 253, 249, 0.85)', speed: 1.7 }
+        ];
+
+        rings.forEach((ring, rIdx) => {
+          ctx.beginPath();
+          const steps = 64;
+          for (let i = 0; i <= steps; i++) {
+            const angle = (i / steps) * Math.PI * 2;
+            const wobble =
+              Math.sin(angle * 3 + wavePhase * ring.speed + rIdx) * amp * 0.55 +
+              Math.cos(angle * 5 - wavePhase * 1.1) * amp * 0.35;
+            const rad = ring.r + wobble;
+            const x = cx + Math.cos(angle) * rad;
+            const y = cy + Math.sin(angle) * rad;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = ring.fill;
+          ctx.fill();
+          ctx.strokeStyle = ring.color;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        });
+
+        waveRaf = requestAnimationFrame(paint);
+      };
+      paint();
+    }
+
+    function render() {
+      const isPhone = window.innerWidth < 640;
+
+      document.getElementById('desktop-nav').innerHTML = TABS.map(t => `
+        <button onclick="setTab('${t.id}')" class="px-4 py-1.5 rounded-full text-xs font-medium transition ${state.tab === t.id ? 'bg-[#1E4D40] text-white shadow-sm' : 'text-[#5F6B65] hover:text-[#1D2622]'}">
+          ${t.label}
+        </button>
+      `).join('');
+
+      document.getElementById('mobile-nav').innerHTML = TABS.map(t => `
+        <button onclick="setTab('${t.id}')" class="px-2.5 py-1.5 rounded-full font-medium transition ${state.tab === t.id ? 'bg-[#1E4D40] text-white' : 'text-[#5F6B65]'}">
+          ${t.label}
+        </button>
+      `).join('');
+
+      let html = '';
+      if (state.tab === 'today') html = renderToday(isPhone);
+      else if (state.tab === 'practice') html = renderPractice(isPhone);
+      else if (state.tab === 'roleplay') html = renderRoleplay(isPhone);
+      else if (state.tab === 'review') html = renderReview(isPhone);
+
+      document.getElementById('screen-content').innerHTML = html;
+
+      if (state.tab === 'practice') drawOrganicWave();
+      else cancelAnimationFrame(waveRaf);
+    }
+
+    window.addEventListener('resize', () => render());
+    render();
+  </script>
+</body>
+</html>
